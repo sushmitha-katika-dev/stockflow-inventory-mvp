@@ -7,6 +7,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.stockflow.dto.LoginRequest;
+import com.stockflow.dto.LoginResponse;
 import com.stockflow.dto.RegisterRequest;
 import com.stockflow.dto.RegisterResponse;
 import com.stockflow.service.AuthService;
@@ -30,4 +32,12 @@ public class AuthController {
 
         return authService.register(request);
     }
+
+    @PostMapping("/login")
+    public LoginResponse login(
+            @Valid @RequestBody LoginRequest request) {
+
+        return authService.login(request);
+    }
+
 }
