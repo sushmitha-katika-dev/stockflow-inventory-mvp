@@ -4,6 +4,8 @@ package com.stockflow.repository;
 import com.stockflow.entity.Product;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 import java.util.Optional;
@@ -26,4 +28,24 @@ public interface ProductRepository extends JpaRepository<Product, UUID> {
 
     // Count products belonging to an organization
     long countByOrganization_Id(UUID organizationId);
+
+    @Query("""
+                SELECT COALESCE(SUM(p.quantity), 0)
+                FROM Product p
+                WHERE p.organization.id = :organizationId
+            """)
+    Long getTotalUnits(@Param("organizationId") UUID organizationId);
+
+    @Query("""
+                SELECT COALESCE(SUM(p.unitPrice * p.quantity), 0)
+                FROM Product p
+                WHERE p.organization.id = :organizationId
+            """)
+    java.math.BigDecimal getTotalInventoryValue(
+            @Param("organizationId") UUID organizationId);
+
+    List<Product> findAllByOrganization_IdAndQuantityLessThanEqual(
+            UUID organizationId,
+            int threshold);
+
 }
