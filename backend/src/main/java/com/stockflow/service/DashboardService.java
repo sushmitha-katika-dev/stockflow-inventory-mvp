@@ -2,19 +2,18 @@ package com.stockflow.service;
 
 import com.stockflow.dto.DashboardResponse;
 import com.stockflow.dto.ProductResponse;
-import com.stockflow.entity.Product;
+import com.stockflow.entity.Organization;
 import com.stockflow.repository.ProductRepository;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
 @Service
 public class DashboardService {
-
-    private static final int LOW_STOCK_THRESHOLD = 5;
 
     private final ProductRepository productRepository;
     private final OrganizationContextService organizationContextService;
@@ -28,39 +27,26 @@ public class DashboardService {
 
     @Transactional(readOnly = true)
     public DashboardResponse getDashboard() {
-
-        UUID organizationId = organizationContextService.getCurrentOrganizationId();
+        Organization organization = organizationContextService.getCurrentOrganization();
+        UUID organizationId = organization.getId();
+        int defaultThreshold = organization.getEffectiveDefaultLowStockThreshold();
 
         long totalProducts = productRepository.countByOrganization_Id(organizationId);
-
         Long totalUnits = productRepository.getTotalUnits(organizationId);
+        BigDecimal inventoryValue = productRepository.getTotalInventoryValue(organizationId);
 
-        var inventoryValue = productRepository.getTotalInventoryValue(organizationId);
-
-        List<Product> lowStock = productRepository.findAllByOrganization_IdAndQuantityLessThanEqual(
-                organizationId, LOW_STOCK_THRESHOLD);
-
-        List<ProductResponse> lowStockProducts = lowStock.stream()
-                .map(this::toResponse)
+        List<ProductResponse> lowStockProducts = productRepository
+                .findLowStockProducts(organizationId, defaultThreshold)
+                .stream()
+                .map(product -> ProductResponse.from(product, defaultThreshold))
                 .toList();
 
         return new DashboardResponse(
                 totalProducts,
-                totalUnits,
-                inventoryValue,
+                totalUnits != null ? totalUnits : 0L,
+                inventoryValue != null ? inventoryValue : BigDecimal.ZERO,
+                defaultThreshold,
                 lowStockProducts.size(),
                 lowStockProducts);
-    }
-
-    private ProductResponse toResponse(Product product) {
-        return new ProductResponse(
-                product.getId(),
-                product.getName(),
-                product.getSku(),
-                product.getDescription(),
-                product.getQuantity(),
-                product.getUnitPrice(),
-                product.getCreatedAt(),
-                product.getUpdatedAt());
     }
 }

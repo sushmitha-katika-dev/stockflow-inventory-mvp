@@ -2,6 +2,7 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import {
     LayoutDashboard,
     Package,
+    Settings,
     LogOut,
     ArrowUpRight
 } from 'lucide-react'
@@ -55,6 +56,11 @@ export default function AppLayout() {
                         <NavLink to="/products" className={linkClass}>
                             <Package size={18} />
                             Inventory
+                        </NavLink>
+
+                        <NavLink to="/settings" className={linkClass}>
+                            <Settings size={18} />
+                            Settings
                         </NavLink>
                     </nav>
                 </div>

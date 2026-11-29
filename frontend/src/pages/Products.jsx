@@ -1,8 +1,7 @@
-
 import { useEffect, useMemo, useState } from 'react'
 import {
     Plus, Search, Pencil, Trash2, X,
-    Package, ArrowUpRight
+    Package, ArrowUpRight, SlidersHorizontal
 } from 'lucide-react'
 import api from '../services/api'
 
@@ -10,8 +9,10 @@ const emptyForm = {
     name: '',
     sku: '',
     description: '',
-    quantity: 0,
-    unitPrice: 0,
+    quantity: '0',
+    costPrice: '',
+    sellingPrice: '',
+    lowStockThreshold: '',
 }
 
 const currency = value =>
@@ -21,17 +22,28 @@ const currency = value =>
         maximumFractionDigits: 2,
     }).format(value || 0)
 
-function stockStatus(quantity) {
-    if (quantity === 0) return { label: 'Out of stock', style: 'bg-red-100 text-red-700' }
-    if (quantity <= 5) return { label: 'Low stock', style: 'bg-orange-100 text-orange-700' }
+function getEffectiveThreshold(product, defaultThreshold) {
+    return product.lowStockThreshold ?? product.effectiveLowStockThreshold ?? defaultThreshold
+}
+
+function stockStatus(product, defaultThreshold) {
+    const threshold = getEffectiveThreshold(product, defaultThreshold)
+    if (product.quantity === 0) return { label: 'Out of stock', style: 'bg-red-100 text-red-700' }
+    if (product.quantity <= threshold) {
+        return { label: `Low stock (≤ ${threshold})`, style: 'bg-orange-100 text-orange-700' }
+    }
     return { label: 'In stock', style: 'bg-green-100 text-green-700' }
 }
 
 export default function Products() {
     const [products, setProducts] = useState([])
+    const [defaultThreshold, setDefaultThreshold] = useState(5)
     const [form, setForm] = useState(emptyForm)
     const [editingId, setEditingId] = useState(null)
     const [showForm, setShowForm] = useState(false)
+    const [adjustTarget, setAdjustTarget] = useState(null)
+    const [adjustDelta, setAdjustDelta] = useState('')
+    const [adjustNote, setAdjustNote] = useState('')
     const [search, setSearch] = useState('')
     const [loading, setLoading] = useState(true)
     const [saving, setSaving] = useState(false)
@@ -40,8 +52,12 @@ export default function Products() {
 
     async function loadProducts() {
         try {
-            const response = await api.get('/products')
-            setProducts(response.data)
+            const [productsRes, settingsRes] = await Promise.all([
+                api.get('/products'),
+                api.get('/settings'),
+            ])
+            setProducts(productsRes.data)
+            setDefaultThreshold(settingsRes.data.defaultLowStockThreshold ?? 5)
             setError('')
         } catch {
             setError('Unable to load products. Please try again.')
@@ -53,10 +69,11 @@ export default function Products() {
     useEffect(() => {
         let active = true
 
-        api.get('/products')
-            .then(response => {
+        Promise.all([api.get('/products'), api.get('/settings')])
+            .then(([productsRes, settingsRes]) => {
                 if (!active) return
-                setProducts(response.data)
+                setProducts(productsRes.data)
+                setDefaultThreshold(settingsRes.data.defaultLowStockThreshold ?? 5)
                 setError('')
             })
             .catch(() => {
@@ -95,8 +112,10 @@ export default function Products() {
             name: product.name,
             sku: product.sku,
             description: product.description || '',
-            quantity: product.quantity,
-            unitPrice: product.unitPrice,
+            quantity: String(product.quantity),
+            costPrice: product.costPrice != null ? String(product.costPrice) : '',
+            sellingPrice: product.sellingPrice != null ? String(product.sellingPrice) : '',
+            lowStockThreshold: product.lowStockThreshold != null ? String(product.lowStockThreshold) : '',
         })
         setEditingId(product.id)
         setError('')
@@ -108,6 +127,20 @@ export default function Products() {
         setShowForm(false)
         setEditingId(null)
         setForm(emptyForm)
+    }
+
+    function openAdjust(product) {
+        setAdjustTarget(product)
+        setAdjustDelta('')
+        setAdjustNote('')
+        setError('')
+        setNotice('')
+    }
+
+    function closeAdjust() {
+        setAdjustTarget(null)
+        setAdjustDelta('')
+        setAdjustNote('')
     }
 
     function handleChange(event) {
@@ -122,9 +155,13 @@ export default function Products() {
         setNotice('')
 
         const payload = {
-            ...form,
+            name: form.name,
+            sku: form.sku,
+            description: form.description,
             quantity: Number(form.quantity),
-            unitPrice: Number(form.unitPrice),
+            costPrice: form.costPrice === '' ? null : Number(form.costPrice),
+            sellingPrice: form.sellingPrice === '' ? null : Number(form.sellingPrice),
+            lowStockThreshold: form.lowStockThreshold === '' ? null : Number(form.lowStockThreshold),
         }
 
         try {
@@ -140,6 +177,36 @@ export default function Products() {
             await loadProducts()
         } catch (err) {
             setError(err.response?.data?.message || 'Could not save product.')
+        } finally {
+            setSaving(false)
+        }
+    }
+
+    async function handleAdjustSubmit(event) {
+        event.preventDefault()
+        if (!adjustTarget) return
+
+        const delta = Number(adjustDelta)
+        if (!Number.isInteger(delta) || delta === 0) {
+            setError('Enter a non-zero whole number (e.g. 5 or -3).')
+            return
+        }
+
+        setSaving(true)
+        setError('')
+        setNotice('')
+
+        try {
+            await api.patch(`/products/${adjustTarget.id}/stock`, {
+                delta,
+                note: adjustNote,
+            })
+            const targetName = adjustTarget.name
+            closeAdjust()
+            setNotice(`Updated stock for "${targetName}" (${delta > 0 ? `+${delta}` : delta}).`)
+            await loadProducts()
+        } catch (err) {
+            setError(err.response?.data?.message || 'Could not adjust stock.')
         } finally {
             setSaving(false)
         }
@@ -162,6 +229,10 @@ export default function Products() {
 
     const inputClass =
         'w-full rounded-lg border border-[#deddd5] bg-[#fffefa] px-4 py-3 text-sm outline-none transition focus:border-[#d96b3b]'
+
+    const lowStockCount = products.filter(
+        p => p.quantity > 0 && p.quantity <= getEffectiveThreshold(p, defaultThreshold)
+    ).length
 
     return (
         <div>
@@ -193,9 +264,7 @@ export default function Products() {
                 </div>
                 <div className="border border-[#e5e2d9] bg-[#fffefa] p-5">
                     <p className="text-[10px] font-bold tracking-[1.5px] text-[#85877f]">LOW STOCK</p>
-                    <p className="mt-3 text-3xl font-semibold text-[#d96b3b]">
-                        {products.filter(p => p.quantity > 0 && p.quantity <= 5).length}
-                    </p>
+                    <p className="mt-3 text-3xl font-semibold text-[#d96b3b]">{lowStockCount}</p>
                 </div>
                 <div className="border border-[#e5e2d9] bg-[#fffefa] p-5">
                     <p className="text-[10px] font-bold tracking-[1.5px] text-[#85877f]">OUT OF STOCK</p>
@@ -222,7 +291,7 @@ export default function Products() {
                     <div>
                         <h2 className="font-semibold">Inventory register</h2>
                         <p className="mt-1 text-xs text-[#92938b]">
-                            {filteredProducts.length} products shown
+                            {filteredProducts.length} products shown · Default low-stock threshold: {defaultThreshold}
                         </p>
                     </div>
 
@@ -251,35 +320,50 @@ export default function Products() {
                     </div>
                 ) : (
                     <div className="overflow-x-auto">
-                        <table className="w-full min-w-[800px] text-left text-sm">
+                        <table className="w-full min-w-[860px] text-left text-sm">
                             <thead className="bg-[#f8f7f2] text-[10px] uppercase tracking-[1.3px] text-[#85877f]">
                                 <tr>
                                     <th className="px-5 py-4">Product</th>
                                     <th className="px-5 py-4">SKU</th>
                                     <th className="px-5 py-4">Quantity</th>
-                                    <th className="px-5 py-4">Unit price</th>
+                                    <th className="px-5 py-4">Selling price</th>
                                     <th className="px-5 py-4">Stock value</th>
-                                    <th className="px-5 py-4">Status</th>
+                                    <th className="px-5 py-4">Low stock</th>
                                     <th className="px-5 py-4">Actions</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-[#eeece5]">
                                 {filteredProducts.map(product => {
-                                    const status = stockStatus(product.quantity)
+                                    const status = stockStatus(product, defaultThreshold)
+                                    const displayPrice = product.sellingPrice
+                                    const valuationPrice = product.sellingPrice ?? product.costPrice ?? 0
 
                                     return (
                                         <tr key={product.id} className="transition hover:bg-[#faf9f5]">
                                             <td className="px-5 py-5">
                                                 <p className="font-semibold text-[#292d27]">{product.name}</p>
-                                                <p className="mt-1 max-w-[180px] truncate text-xs text-[#92938b]">
+                                                <p className="mt-1 max-w-[210px] truncate text-xs text-[#92938b]">
                                                     {product.description || 'No description'}
                                                 </p>
+                                                {(product.lastStockNote || product.lastUpdatedBy) && (
+                                                    <p className="mt-1 max-w-[220px] truncate text-[11px] text-[#a3a49c]">
+                                                        {product.lastStockNote ? `${product.lastStockNote} · ` : ''}
+                                                        {product.lastUpdatedBy || ''}
+                                                    </p>
+                                                )}
                                             </td>
                                             <td className="px-5 py-5 font-mono text-xs text-[#77796f]">{product.sku}</td>
                                             <td className="px-5 py-5 font-semibold">{product.quantity}</td>
-                                            <td className="px-5 py-5">{currency(product.unitPrice)}</td>
+                                            <td className="px-5 py-5">
+                                                <p>{displayPrice != null ? currency(displayPrice) : '—'}</p>
+                                                {product.costPrice != null && (
+                                                    <p className="mt-0.5 text-[11px] text-[#92938b]">
+                                                        Cost: {currency(product.costPrice)}
+                                                    </p>
+                                                )}
+                                            </td>
                                             <td className="px-5 py-5 font-medium">
-                                                {currency(product.quantity * product.unitPrice)}
+                                                {currency(product.quantity * valuationPrice)}
                                             </td>
                                             <td className="px-5 py-5">
                                                 <span className={`whitespace-nowrap px-2.5 py-1.5 text-xs font-medium ${status.style}`}>
@@ -288,6 +372,13 @@ export default function Products() {
                                             </td>
                                             <td className="px-5 py-5">
                                                 <div className="flex gap-3">
+                                                    <button
+                                                        onClick={() => openAdjust(product)}
+                                                        title="Adjust stock (+/-)"
+                                                        className="text-[#77796f] hover:text-[#d96b3b]"
+                                                    >
+                                                        <SlidersHorizontal size={17} />
+                                                    </button>
                                                     <button
                                                         onClick={() => openEdit(product)}
                                                         title="Edit product"
@@ -345,13 +436,34 @@ export default function Products() {
                             </div>
 
                             <div>
-                                <label className="mb-2 block text-xs font-semibold uppercase tracking-wider">Quantity</label>
+                                <label className="mb-2 block text-xs font-semibold uppercase tracking-wider">Quantity on hand</label>
                                 <input className={inputClass} name="quantity" type="number" min="0" step="1" required value={form.quantity} onChange={handleChange} />
                             </div>
 
+                            <div>
+                                <label className="mb-2 block text-xs font-semibold uppercase tracking-wider">Cost price (₹, optional)</label>
+                                <input className={inputClass} name="costPrice" type="number" min="0" step="0.01" value={form.costPrice} onChange={handleChange} placeholder="0.00" />
+                            </div>
+
+                            <div>
+                                <label className="mb-2 block text-xs font-semibold uppercase tracking-wider">Selling price (₹, optional)</label>
+                                <input className={inputClass} name="sellingPrice" type="number" min="0" step="0.01" value={form.sellingPrice} onChange={handleChange} placeholder="0.00" />
+                            </div>
+
                             <div className="sm:col-span-2">
-                                <label className="mb-2 block text-xs font-semibold uppercase tracking-wider">Unit price (₹)</label>
-                                <input className={inputClass} name="unitPrice" type="number" min="0" step="0.01" required value={form.unitPrice} onChange={handleChange} />
+                                <label className="mb-2 block text-xs font-semibold uppercase tracking-wider">
+                                    Low stock threshold (optional)
+                                </label>
+                                <input
+                                    className={inputClass}
+                                    name="lowStockThreshold"
+                                    type="number"
+                                    min="0"
+                                    step="1"
+                                    value={form.lowStockThreshold}
+                                    onChange={handleChange}
+                                    placeholder={`Leave empty to use global default (${defaultThreshold})`}
+                                />
                             </div>
 
                             <div className="sm:col-span-2">
@@ -372,6 +484,73 @@ export default function Products() {
                             </button>
                             <button disabled={saving} className="flex items-center gap-2 bg-[#d96b3b] px-6 py-3 text-sm font-semibold text-white hover:bg-[#bd572e] disabled:opacity-60">
                                 {saving ? 'Saving...' : editingId ? 'Save changes' : 'Create product'}
+                                <ArrowUpRight size={16} />
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            )}
+
+            {adjustTarget && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#252923]/60 p-4">
+                    <form
+                        onSubmit={handleAdjustSubmit}
+                        className="w-full max-w-md bg-[#f5f4ef] p-6 shadow-2xl md:p-8"
+                    >
+                        <div className="mb-6 flex items-start justify-between border-b border-[#e5e2d9] pb-4">
+                            <div>
+                                <p className="text-[10px] font-bold tracking-[2px] text-[#d96b3b]">
+                                    STOCK ADJUSTMENT
+                                </p>
+                                <h2 className="mt-1 text-xl font-semibold">{adjustTarget.name}</h2>
+                                <p className="mt-1 text-xs text-[#85877f]">
+                                    Current quantity: <strong>{adjustTarget.quantity}</strong>
+                                </p>
+                            </div>
+                            <button type="button" onClick={closeAdjust} className="p-2 text-[#77796f] hover:text-[#d96b3b]">
+                                <X size={20} />
+                            </button>
+                        </div>
+
+                        <div className="mb-5">
+                            <label className="mb-2 block text-xs font-semibold uppercase tracking-wider">
+                                Change (+/- N units)
+                            </label>
+                            <input
+                                className={inputClass}
+                                type="number"
+                                step="1"
+                                required
+                                value={adjustDelta}
+                                onChange={e => setAdjustDelta(e.target.value)}
+                                placeholder="e.g. 10 or -3"
+                            />
+                            {adjustDelta !== '' && Number.isInteger(Number(adjustDelta)) && (
+                                <p className="mt-1.5 text-xs text-[#85877f]">
+                                    New quantity: <strong>{adjustTarget.quantity + Number(adjustDelta)}</strong>
+                                </p>
+                            )}
+                        </div>
+
+                        <div className="mb-6">
+                            <label className="mb-2 block text-xs font-semibold uppercase tracking-wider">
+                                Note (optional)
+                            </label>
+                            <input
+                                className={inputClass}
+                                maxLength={255}
+                                value={adjustNote}
+                                onChange={e => setAdjustNote(e.target.value)}
+                                placeholder="e.g. Restocked shipment or damaged units"
+                            />
+                        </div>
+
+                        <div className="flex justify-end gap-3 border-t border-[#e5e2d9] pt-4">
+                            <button type="button" onClick={closeAdjust} className="border border-[#deddd5] px-5 py-2.5 text-sm font-medium hover:bg-white">
+                                Cancel
+                            </button>
+                            <button disabled={saving} className="flex items-center gap-2 bg-[#d96b3b] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#bd572e] disabled:opacity-60">
+                                {saving ? 'Updating...' : 'Apply adjustment'}
                                 <ArrowUpRight size={16} />
                             </button>
                         </div>

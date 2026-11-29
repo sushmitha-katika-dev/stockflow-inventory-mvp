@@ -37,15 +37,22 @@ public interface ProductRepository extends JpaRepository<Product, UUID> {
     Long getTotalUnits(@Param("organizationId") UUID organizationId);
 
     @Query("""
-                SELECT COALESCE(SUM(p.unitPrice * p.quantity), 0)
+                SELECT COALESCE(SUM(COALESCE(p.sellingPrice, p.unitPrice, 0) * p.quantity), 0)
                 FROM Product p
                 WHERE p.organization.id = :organizationId
             """)
     java.math.BigDecimal getTotalInventoryValue(
             @Param("organizationId") UUID organizationId);
 
-    List<Product> findAllByOrganization_IdAndQuantityLessThanEqual(
-            UUID organizationId,
-            int threshold);
+    @Query("""
+                SELECT p
+                FROM Product p
+                WHERE p.organization.id = :organizationId
+                  AND p.quantity <= COALESCE(p.lowStockThreshold, :defaultThreshold)
+                ORDER BY p.quantity ASC, p.name ASC
+            """)
+    List<Product> findLowStockProducts(
+            @Param("organizationId") UUID organizationId,
+            @Param("defaultThreshold") int defaultThreshold);
 
 }

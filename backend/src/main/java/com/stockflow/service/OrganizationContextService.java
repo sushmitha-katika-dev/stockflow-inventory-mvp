@@ -28,14 +28,26 @@ public class OrganizationContextService {
     }
 
     @Transactional(readOnly = true)
-    public UUID getCurrentOrganizationId() {
-
+    public AppUser getCurrentUser() {
         UUID userId = currentUserService.getCurrentUserId();
 
-        AppUser user = userRepository.findById(userId)
+        return userRepository.findById(userId)
                 .orElseThrow(() -> new IllegalStateException("User not found"));
+    }
 
-        return user.getOrganization().getId();
+    @Transactional(readOnly = true)
+    public UUID getCurrentOrganizationId() {
+        return getCurrentUser().getOrganization().getId();
+    }
+
+    @Transactional(readOnly = true)
+    public Organization getCurrentOrganization() {
+        return getCurrentUser().getOrganization();
+    }
+
+    @Transactional(readOnly = true)
+    public int getDefaultLowStockThreshold() {
+        return getCurrentOrganization().getEffectiveDefaultLowStockThreshold();
     }
 
     public Organization getOrganizationReference(UUID organizationId) {

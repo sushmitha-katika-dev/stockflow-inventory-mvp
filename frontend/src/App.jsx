@@ -6,6 +6,7 @@ import Login from './pages/Login'
 import Register from './pages/Register'
 import Dashboard from './pages/Dashboard'
 import Products from './pages/Products'
+import Settings from './pages/Settings'
 
 function AppRoutes() {
   const { isAuthenticated } = useAuth()
@@ -20,6 +21,7 @@ function AppRoutes() {
         <Route element={<AppLayout />}>
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/products" element={<Products />} />
+          <Route path="/settings" element={<Settings />} />
         </Route>
       </Route>
 

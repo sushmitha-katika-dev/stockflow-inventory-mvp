@@ -1,6 +1,7 @@
 
 package com.stockflow.controller;
 
+import com.stockflow.dto.AdjustStockRequest;
 import com.stockflow.dto.CreateProductRequest;
 import com.stockflow.dto.ProductResponse;
 import com.stockflow.dto.UpdateProductRequest;
@@ -46,6 +47,13 @@ public class ProductController {
             @PathVariable UUID id,
             @Valid @RequestBody UpdateProductRequest request) {
         return productService.updateProduct(id, request);
+    }
+
+    @PatchMapping("/{id}/stock")
+    public ProductResponse adjustStock(
+            @PathVariable UUID id,
+            @Valid @RequestBody AdjustStockRequest request) {
+        return productService.adjustStock(id, request);
     }
 
     @DeleteMapping("/{id}")

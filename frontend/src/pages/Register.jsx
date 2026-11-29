@@ -13,6 +13,7 @@ export default function Register() {
         fullName: '',
         email: '',
         password: '',
+        confirmPassword: '',
     })
 
     const [error, setError] = useState('')
@@ -25,10 +26,21 @@ export default function Register() {
     async function handleSubmit(e) {
         e.preventDefault()
         setError('')
+
+        if (form.password !== form.confirmPassword) {
+            setError('Passwords do not match.')
+            return
+        }
+
         setLoading(true)
 
         try {
-            await register(form)
+            await register({
+                organizationName: form.organizationName,
+                fullName: form.fullName,
+                email: form.email,
+                password: form.password,
+            })
             navigate('/login')
         } catch (err) {
             setError(err.response?.data?.message || 'Registration failed. Please try again.')
@@ -88,6 +100,7 @@ export default function Register() {
                             { name: 'fullName', label: 'Your full name', placeholder: 'Full name' },
                             { name: 'email', label: 'Email address', placeholder: 'you@example.com', type: 'email' },
                             { name: 'password', label: 'Create password', placeholder: 'Minimum 8 characters', type: 'password' },
+                            { name: 'confirmPassword', label: 'Confirm password', placeholder: 'Re-enter your password', type: 'password' },
                         ].map(item => (
                             <div key={item.name} className="mb-6">
                                 <label className="mb-2 block text-xs font-semibold uppercase tracking-wider">
@@ -98,7 +111,7 @@ export default function Register() {
                                     name={item.name}
                                     type={item.type || 'text'}
                                     required
-                                    minLength={item.name === 'password' ? 8 : undefined}
+                                    minLength={item.type === 'password' ? 8 : undefined}
                                     value={form[item.name]}
                                     onChange={handleChange}
                                     placeholder={item.placeholder}

@@ -80,29 +80,54 @@ export default function Dashboard() {
 
             <section className="grid gap-6 lg:grid-cols-[1fr_300px]">
                 <div className="border border-[#e5e2d9] bg-[#fffefa]">
-                    <div className="flex items-center justify-between border-b border-[#e8e6df] px-6 py-5">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e8e6df] px-6 py-5">
                         <div>
                             <p className="text-[10px] font-bold tracking-[2px] text-[#d96b3b]">STOCK CONTROL</p>
-                            <h2 className="mt-1 text-xl font-semibold">Needs attention</h2>
+                            <h2 className="mt-1 text-xl font-semibold">Low stock items</h2>
                         </div>
-                        <span className="text-sm text-[#85877f]">
-                            {data.lowStockCount} items
-                        </span>
+                        <div className="flex items-center gap-4 text-xs text-[#85877f]">
+                            <span>
+                                Default threshold: <strong className="text-[#242722]">{data.defaultLowStockThreshold}</strong>
+                            </span>
+                            <Link to="/settings" className="font-semibold text-[#d96b3b] hover:underline">
+                                Edit
+                            </Link>
+                            <span>·</span>
+                            <span className="text-sm">{data.lowStockCount} items</span>
+                        </div>
                     </div>
 
                     {data.lowStockProducts?.length ? (
-                        <div className="divide-y divide-[#eeece5]">
-                            {data.lowStockProducts.map(product => (
-                                <div key={product.id} className="flex items-center justify-between gap-4 px-6 py-5">
-                                    <div>
-                                        <p className="font-medium text-[#292d27]">{product.name}</p>
-                                        <p className="mt-1 text-xs text-[#92938b]">SKU: {product.sku}</p>
-                                    </div>
-                                    <span className="bg-[#f9e9df] px-3 py-2 text-sm font-semibold text-[#b9572e]">
-                                        {product.quantity} left
-                                    </span>
-                                </div>
-                            ))}
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-left text-sm">
+                                <thead className="bg-[#f8f7f2] text-[10px] uppercase tracking-[1.3px] text-[#85877f]">
+                                    <tr>
+                                        <th className="px-6 py-3.5">Name</th>
+                                        <th className="px-6 py-3.5">SKU</th>
+                                        <th className="px-6 py-3.5">Quantity on Hand</th>
+                                        <th className="px-6 py-3.5">Low Stock Threshold</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-[#eeece5]">
+                                    {data.lowStockProducts.map(product => (
+                                        <tr key={product.id} className="hover:bg-[#faf9f5]">
+                                            <td className="px-6 py-4 font-medium text-[#292d27]">{product.name}</td>
+                                            <td className="px-6 py-4 font-mono text-xs text-[#77796f]">{product.sku}</td>
+                                            <td className="px-6 py-4">
+                                                <span className="bg-[#f9e9df] px-2.5 py-1 text-xs font-semibold text-[#b9572e]">
+                                                    {product.quantity}
+                                                </span>
+                                            </td>
+                                            <td className="px-6 py-4 text-xs text-[#66685f]">
+                                                {product.effectiveLowStockThreshold ?? data.defaultLowStockThreshold}
+                                                {product.lowStockThreshold == null && (
+                                                    <span className="ml-1.5 text-[#92938b]">(default)</span>
+                                                )}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
                         </div>
                     ) : (
                         <div className="px-6 py-12 text-center">
